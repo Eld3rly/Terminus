@@ -1,0 +1,57 @@
+name: Build unsigned Terminus demo
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - iphone18-1-24A446-profile
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show Apple toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos27|iphoneos'
+
+      - name: Build Demo.app
+        run: |
+          rm -rf DemoDerivedData package dist
+          xcodebuild \
+            -project demo/Demo.xcodeproj \
+            -scheme Demo \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DemoDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          app='DemoDerivedData/Build/Products/Release-iphoneos/Demo.app'
+          test -d "$app"
+          mkdir -p package/Payload dist
+          ditto "$app" package/Payload/Demo.app
+          (
+            cd package
+            /usr/bin/zip -qry ../dist/Terminus-Demo-iPhone18,1-24A446-unsigned.ipa Payload
+          )
+          shasum -a 256 dist/*.ipa | tee dist/SHA256SUMS.txt
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminus-demo-iphone18-1-24a446-unsigned
+          path: dist/
+          if-no-files-found: error
